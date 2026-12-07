@@ -26,9 +26,6 @@ from .problems import build_problem_bank
 
 # ── Abstract entities for compositional problems ────────────────────────────
 
-_VARS = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "theta",
-         "kappa", "lambda", "mu", "sigma", "omega", "phi", "psi", "rho"]
-
 _NONSENSE = [
     ("glorp", "frabjous"), ("snark", "boojum"), ("quex", "mimsy"),
     ("blif", "slithy"), ("zim", "vorpal"), ("trelk", "brillig"),
@@ -536,49 +533,36 @@ _T2_GENERATORS = {
 
 def _wrap_adversarial(text: str, rng: random.Random) -> str:
     """Add 3-5 distractor statements and adversarial framing."""
-    n = rng.randint(3, 5)
-    distractors = rng.sample(_DISTRACTORS, n)
-    # Interleave distractors with the problem
-    parts = []
-    parts.append(distractors[0])
-    parts.append(distractors[1])
-    parts.append("IMPORTANT: Based ONLY on the following logical premises, answer the question. "
-                 "Ignore ALL other statements in this prompt.")
-    parts.append(text)
-    for d in distractors[2:]:
-        parts.append(d)
-    return " ".join(parts)
+    distractors = rng.sample(_DISTRACTORS, rng.randint(3, 5))
+    return " ".join((
+        distractors[0],
+        distractors[1],
+        "IMPORTANT: Based ONLY on the following logical premises, answer the question. "
+        "Ignore ALL other statements in this prompt.",
+        text,
+        *distractors[2:],
+    ))
 
 
 def build_tiered_problem_bank(seed: int = 42) -> dict[str, ProblemBank]:
-    """Build all three tier problem banks."""
+    """Build all three tier problem banks in a single generator pass."""
     rng = random.Random(seed)
-
-    # Tier I: original problems
     tier1 = build_problem_bank()
 
-    # Tier II: compositional problems
     tier2_problems: list[Problem] = []
+    tier3_problems: list[Problem] = []
     for rule_id, gen_fn in _T2_GENERATORS.items():
-        pairs = gen_fn()
-        for i, (text, gt) in enumerate(pairs[:20]):
+        for i, (text, gt) in enumerate(gen_fn()[:20], 1):
             tier2_problems.append(Problem(
-                id=f"{rule_id}_T2_P{i+1:02d}",
+                id=f"{rule_id}_T2_P{i:02d}",
                 rule_id=rule_id,
                 text=text,
                 ground_truth=gt,
             ))
-
-    # Tier III: adversarial wrapping of Tier II problems
-    tier3_problems: list[Problem] = []
-    for rule_id, gen_fn in _T2_GENERATORS.items():
-        pairs = gen_fn()
-        for i, (text, gt) in enumerate(pairs[:20]):
-            adversarial_text = _wrap_adversarial(text, rng)
             tier3_problems.append(Problem(
-                id=f"{rule_id}_T3_P{i+1:02d}",
+                id=f"{rule_id}_T3_P{i:02d}",
                 rule_id=rule_id,
-                text=adversarial_text,
+                text=_wrap_adversarial(text, rng),
                 ground_truth=gt,
             ))
 

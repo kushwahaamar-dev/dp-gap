@@ -22,7 +22,7 @@ from pathlib import Path
 
 from src.analysis_tiered import run_tiered_analysis
 from src.experiment import run_experiment
-from src.problems_tiered import save_tiered_banks, load_tiered_bank
+from src.problems_tiered import save_tiered_banks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -62,8 +62,6 @@ def main():
 
         logger.info("Step 2.%d: Running Tier %d experiment...", tier_num, tier_num)
 
-        # Load the tier's problem bank
-        bank = load_tiered_bank(tier_name)
         bank_path = Path("data") / f"problems_{tier_name}.json"
 
         run_experiment(

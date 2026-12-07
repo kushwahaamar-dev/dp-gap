@@ -1,16 +1,12 @@
-"""Pydantic data models for the D-P Gap experiment."""
+"""Data models for the D-P Gap experiment (stdlib dataclasses, Pydantic-v2 API compatible)."""
 
 from __future__ import annotations
 
+import json
+from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Optional
+from typing import Any, Self
 
-from pydantic import BaseModel, Field
-
-
-# ---------------------------------------------------------------------------
-# Enums
-# ---------------------------------------------------------------------------
 
 class Condition(str, Enum):
     DECLARATIVE = "declarative"
@@ -18,61 +14,97 @@ class Condition(str, Enum):
     PRIMED = "primed"
 
 
-# ---------------------------------------------------------------------------
-# Rule & Problem schemas
-# ---------------------------------------------------------------------------
+class _Model:
+    """Minimal Pydantic-v2-compatible serialization/validation mixin."""
 
-class LogicalRule(BaseModel):
+    def model_dump(self) -> dict[str, Any]:
+        return asdict(self)  # type: ignore[arg-type]
+
+    def model_dump_json(self, *, indent: int | None = None) -> str:
+        return json.dumps(self.model_dump(), indent=indent)
+
+    @classmethod
+    def model_validate(cls, data: Any) -> Self:
+        if isinstance(data, cls):
+            return data
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected dict for {cls.__name__}, got {type(data).__name__}")
+        return cls(**data)
+
+    @classmethod
+    def model_validate_json(cls, raw: str | bytes) -> Self:
+        return cls.model_validate(json.loads(raw))
+
+
+@dataclass(slots=True)
+class LogicalRule(_Model):
     """One of the 15 logical inference rules under study."""
-    id: str = Field(..., description="R01..R15")
+    id: str
     name: str
-    formal: str = Field(..., description="Symbolic form, e.g. P→Q, P ⊢ Q")
-    description: str = Field(..., description="Plain-English explanation")
-    example: str = Field(..., description="Worked textbook example")
-    complexity: int = Field(..., ge=1, le=5)
+    formal: str
+    description: str
+    example: str
+    complexity: int
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.complexity, int) or isinstance(self.complexity, bool) or not (1 <= self.complexity <= 5):
+            raise ValueError(f"complexity must be an int in [1, 5], got {self.complexity!r}")
 
 
-class Problem(BaseModel):
+@dataclass(slots=True)
+class Problem(_Model):
     """A single test problem targeting one rule."""
-    id: str = Field(..., description="e.g. R01_P01")
+    id: str
     rule_id: str
-    text: str = Field(..., min_length=10)
+    text: str
     ground_truth: str
-    distractors: list[str] = Field(default_factory=list)
+    distractors: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if len(self.text) < 10:
+            raise ValueError(f"text must have length >= 10, got {len(self.text)}")
 
 
-class ProblemBank(BaseModel):
+@dataclass(slots=True)
+class ProblemBank(_Model):
     """The full collection of problems."""
     problems: list[Problem]
 
+    def __post_init__(self) -> None:
+        self.problems = [
+            p if isinstance(p, Problem) else Problem.model_validate(p)
+            for p in self.problems
+        ]
 
-# ---------------------------------------------------------------------------
-# LLM response schemas (structured JSON from Gemini)
-# ---------------------------------------------------------------------------
 
-class DeclarativeResponse(BaseModel):
+@dataclass(slots=True)
+class DeclarativeResponse(_Model):
     """LLM output for the DECLARATIVE condition."""
-    definition: str = Field(..., description="The rule's formal definition")
-    example: str = Field(..., description="A concrete example of the rule")
+    definition: str
+    example: str
 
 
-class ProceduralResponse(BaseModel):
+@dataclass(slots=True)
+class ProceduralResponse(_Model):
     """LLM output for PROCEDURAL / PRIMED conditions."""
-    conclusion: str = Field(..., description="The logical conclusion")
-    reasoning: str = Field(default="", description="Step-by-step reasoning")
+    conclusion: str
+    reasoning: str = ""
 
 
-class EvaluatorVerdict(BaseModel):
+@dataclass(slots=True)
+class EvaluatorVerdict(_Model):
     """LLM evaluator output for scoring."""
-    score: float = Field(..., ge=0.0, le=1.0)
-    feedback: str = Field(default="")
+    score: float
+    feedback: str = ""
+
+    def __post_init__(self) -> None:
+        self.score = float(self.score)
+        if not (0.0 <= self.score <= 1.0):
+            raise ValueError(f"score must be in [0.0, 1.0], got {self.score!r}")
 
 
-# ---------------------------------------------------------------------------
-# Result row
-# ---------------------------------------------------------------------------
-
-class ExperimentResult(BaseModel):
+@dataclass(slots=True)
+class ExperimentResult(_Model):
     """One row in the results CSV."""
     problem_id: str
     rule_id: str
@@ -83,3 +115,7 @@ class ExperimentResult(BaseModel):
     score: float = 0.0
     tokens_used: int = 0
     latency_seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.condition, Condition):
+            self.condition = Condition(self.condition)
