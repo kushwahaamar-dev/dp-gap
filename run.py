@@ -50,7 +50,7 @@ def main():
 
     # Step 2: Run experiment
     logger.info("Step 2/3: Running experiment...")
-    df = run_experiment(
+    run_experiment(
         rules=args.rules,
         max_problems_per_rule=args.max_problems,
         model=args.model,

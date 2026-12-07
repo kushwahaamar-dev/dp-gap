@@ -17,20 +17,6 @@ from pathlib import Path
 
 from .models import Problem, ProblemBank
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-_NAMES = [
-    ("Alice", "Bob", "Carol", "Dave", "Eve"),
-    ("Kai", "Mia", "Leo", "Zoe", "Ava"),
-    ("Sam", "Jordan", "Riley", "Quinn", "Piper"),
-    ("Xavier", "Yara", "Zane", "Wren", "Uma"),
-]
-
-
-def _n(batch: int, idx: int) -> str:
-    return _NAMES[batch % len(_NAMES)][idx % 5]
-
-
 # ── Problem definitions ─────────────────────────────────────────────────────
 # Each list has 20 (text, ground_truth) tuples.
 
@@ -763,10 +749,8 @@ def load_problem_bank(path: Path | None = None) -> ProblemBank:
     path = path or Path(__file__).parent.parent / "data" / "problems.json"
     if not path.exists():
         return save_problem_bank(path)
-    import json as _json
-
     with open(path) as f:
-        return ProblemBank.model_validate(_json.load(f))
+        return ProblemBank.model_validate(json.load(f))
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────

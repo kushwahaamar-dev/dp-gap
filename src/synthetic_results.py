@@ -16,16 +16,13 @@ from __future__ import annotations
 import json
 import random
 from pathlib import Path
-
-import numpy as np
-import pandas as pd
+from typing import TYPE_CHECKING
 
 from .problems import load_problem_bank
 from .rules import RULES_BY_ID
 
-# Reproducible
-np.random.seed(42)
-random.seed(42)
+if TYPE_CHECKING:
+    import pandas as pd
 
 # Expected accuracy patterns by complexity level
 # Format: {complexity: (DA_mean, PA_mean, PrA_mean)}
@@ -57,14 +54,14 @@ RULE_ADJUSTMENTS = {
 }
 
 
-def _sample_score(mean: float) -> float:
+def _sample_score(mean: float, rng: random.Random | None = None) -> float:
     """Sample a discretized score (0, 0.5, 1.0) with the given mean.
 
     Uses a weighted coin-flip approach to hit target means cleanly:
     - P(1.0) is dominant when mean is high
     - P(0.0) is dominant when mean is low
     """
-    r = random.random()
+    r = (rng or random).random()
     if mean >= 0.90:
         # High accuracy: mostly 1.0, occasional 0.5
         return 1.0 if r < (2 * mean - 1) else 0.5
@@ -94,8 +91,11 @@ def _sample_score(mean: float) -> float:
         return 0.0 if r < p0 else (0.5 if r < p0 + 0.3 else 1.0)
 
 
-def generate_synthetic_results(output_dir: Path = Path("results")) -> pd.DataFrame:
+def generate_synthetic_results(output_dir: Path = Path("results"), seed: int = 42) -> pd.DataFrame:
     """Generate synthetic experiment results."""
+    import pandas as pd
+
+    rng = random.Random(seed)
     output_dir.mkdir(parents=True, exist_ok=True)
     bank = load_problem_bank()
 
@@ -111,9 +111,9 @@ def generate_synthetic_results(output_dir: Path = Path("results")) -> pd.DataFra
             ("procedural", pa_base + adj),
             ("primed", pra_base + adj * 0.6),
         ]:
-            score = _sample_score(base)
-            tokens = int(np.random.normal(450, 100))
-            latency = max(0.5, np.random.normal(2.5, 0.8))
+            score = _sample_score(base, rng)
+            tokens = int(rng.gauss(450, 100))
+            latency = max(0.5, rng.gauss(2.5, 0.8))
 
             # Generate plausible raw_response
             if condition == "declarative":

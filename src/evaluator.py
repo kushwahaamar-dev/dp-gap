@@ -2,7 +2,7 @@
 Scoring engine for D-P Gap experiment responses.
 
 Two modes:
-  1. LLM-based evaluation (uses a separate OpenAI call to grade)
+  1. LLM-based evaluation (uses a separate OpenAI/Ollama call to grade)
   2. Keyword-based fast matching (for CI / offline scoring)
 
 Usage:
@@ -17,51 +17,95 @@ import logging
 import os
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pandas as pd
-from tqdm import tqdm
-
-from .llm_client import LLMClient
 from .models import Condition, EvaluatorVerdict
 from .prompts import EVAL_DEC_SYSTEM, EVAL_DEC_USER, EVAL_PRO_SYSTEM, EVAL_PRO_USER
 from .rules import RULES_BY_ID
 
+if TYPE_CHECKING:
+    import pandas as pd
+    from .llm_client import LLMClient
+
 logger = logging.getLogger(__name__)
+
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9 ]")
+_ASCII_TABLE = {
+    c: (chr(c) if (48 <= c <= 57 or 97 <= c <= 122 or c == 32) else None)
+    for c in range(128)
+}
+_LOGIC_SYM_RE = re.compile(r"[¬∧∨→↔∀∃⊥⊢≡]")
+_NEGATION_WORDS = frozenset({
+    "not", "no", "never", "neither", "nor", "false", "cannot", "cant",
+    "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "wont", "wouldnt",
+})
+_ORDER_SENSITIVE_WORDS = frozenset({
+    "than", "greater", "less", "older", "younger", "taller", "shorter",
+    "faster", "slower", "heavier", "lighter", "before", "after", "implies",
+    "if", "then", "only", "unless", "because", "above", "below", "more", "fewer",
+})
 
 
 def _normalise(s: str) -> str:
     """Lowercase, strip punctuation and whitespace for fuzzy matching."""
-    return re.sub(r"[^a-z0-9 ]", "", s.lower()).strip()
+    low = s.lower()
+    if low.isascii():
+        return low.translate(_ASCII_TABLE).strip()
+    return _NON_ALNUM_RE.sub("", low).strip()
 
 
 def _quick_match(response: str, ground_truth: str) -> float | None:
     """Fast keyword match — returns 1.0 / 0.0 or None if unsure.
 
-    Made stricter: only auto-score 1.0 for very high overlap,
-    and fall back to LLM-as-judge for anything ambiguous.
-    For complex answers (>8 words), always use LLM-as-judge.
+    Stricter & soundness-preserving:
+      - Symbolic formulas (¬, ∧, ∨, →, ↔, …) only auto-match on exact strip equality.
+      - Complex answers (>8 ground-truth words) fall back to LLM-as-judge.
+      - Negation-parity mismatches or order-sensitive comparisons fall back to LLM-as-judge.
     """
+    if not isinstance(response, str) or not isinstance(ground_truth, str):
+        return None
+    if (not ground_truth.isascii() and _LOGIC_SYM_RE.search(ground_truth)) or (
+        not response.isascii() and _LOGIC_SYM_RE.search(response)
+    ):
+        return 1.0 if response.strip() == ground_truth.strip() else None
+
     r, g = _normalise(response), _normalise(ground_truth)
     if not r or not g:
         return None
 
-    gt_words = set(g.split())
-
-    # Complex answers always go to LLM judge
+    gt_tokens = g.split()
+    gt_words = set(gt_tokens)
     if len(gt_words) > 8:
         return None
 
-    if g in r:
+    if r == g:
         return 1.0
 
     resp_words = set(r.split())
-    overlap = len(gt_words & resp_words) / max(len(gt_words), 1)
+    # Never auto-accept when negation polarity differs or order-sensitive relations appear
+    gt_neg = bool(gt_words & _NEGATION_WORDS)
+    resp_neg = bool(resp_words & _NEGATION_WORDS)
 
-    if overlap > 0.90:
-        return 1.0
+    overlap = len(gt_words & resp_words) / len(gt_words)
     if overlap < 0.20:
         return 0.0
+    if gt_neg or resp_neg or (gt_words & _ORDER_SENSITIVE_WORDS):
+        return None
+    if overlap > 0.90 and len(resp_words) <= len(gt_words) + 3:
+        return 1.0
     return None  # uncertain → fall back to LLM
+
+
+def _extract_conclusion(raw_response: str) -> str:
+    """Safely extract string conclusion from JSON or raw text."""
+    try:
+        parsed = json.loads(raw_response)
+        if isinstance(parsed, dict) and "conclusion" in parsed:
+            val = parsed["conclusion"]
+            return val if isinstance(val, str) else ("" if val is None else str(val))
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return raw_response
 
 
 def score_declarative(
@@ -91,23 +135,12 @@ def score_procedural(
     llm: LLMClient,
 ) -> EvaluatorVerdict:
     """Score a PROCEDURAL or PRIMED condition response."""
-    # Try to extract the conclusion from JSON
-    conclusion = raw_response
-    try:
-        parsed = json.loads(raw_response)
-        conclusion = parsed.get("conclusion", raw_response)
-    except (json.JSONDecodeError, AttributeError):
-        pass
+    conclusion = _extract_conclusion(raw_response)
 
-    # Fast path: keyword match
     quick = _quick_match(conclusion, ground_truth)
     if quick is not None:
-        return EvaluatorVerdict(
-            score=quick,
-            feedback="Auto-scored via keyword match.",
-        )
+        return EvaluatorVerdict(score=quick, feedback="Auto-scored via keyword match.")
 
-    # Slow path: LLM evaluation
     prompt = EVAL_PRO_USER.format(
         problem_text=problem_text,
         ground_truth=ground_truth,
@@ -126,14 +159,14 @@ def score_results_csv(
     model: str = "gpt-4o-mini",
 ) -> pd.DataFrame:
     """Score all rows in a raw_responses CSV and save scored results."""
+    import pandas as pd
+    from tqdm import tqdm
+    from .llm_client import LLMClient
+    from .problems import load_problem_bank
+
     df = pd.read_csv(input_path)
     llm = LLMClient(model=model)
-
-    from .problems import load_problem_bank
-    from .rules import RULES_BY_ID
-
-    bank = load_problem_bank()
-    problems_by_id = {p.id: p for p in bank.problems}
+    problems_by_id = {p.id: p for p in load_problem_bank().problems}
 
     scores: list[float] = []
     feedbacks: list[str] = []
@@ -141,17 +174,16 @@ def score_results_csv(
     for _, row in tqdm(df.iterrows(), total=len(df), desc="Scoring"):
         condition = row["condition"]
         raw = str(row.get("raw_response", ""))
-        rule_id = row["rule_id"]
-        pid = row["problem_id"]
-
         if condition == Condition.DECLARATIVE.value:
-            verdict = score_declarative(rule_id, raw, llm)
+            verdict = score_declarative(row["rule_id"], raw, llm)
         else:
-            prob = problems_by_id.get(pid)
-            gt = prob.ground_truth if prob else ""
-            txt = prob.text if prob else ""
-            verdict = score_procedural(txt, gt, raw, llm)
-
+            prob = problems_by_id.get(row["problem_id"])
+            verdict = score_procedural(
+                prob.text if prob else "",
+                prob.ground_truth if prob else "",
+                raw,
+                llm,
+            )
         scores.append(verdict.score)
         feedbacks.append(verdict.feedback)
 
@@ -161,8 +193,6 @@ def score_results_csv(
     logger.info("Saved scored results to %s", output_path)
     return df
 
-
-# ── CLI ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
