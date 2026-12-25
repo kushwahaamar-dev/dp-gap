@@ -33,7 +33,7 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="Quick smoke test (2 rules × 3 problems)")
     parser.add_argument("--rules", nargs="+", default=None, help="Rule IDs to test")
     parser.add_argument("--max-problems", type=int, default=None, help="Max problems per rule")
-    parser.add_argument("--model", default="gpt-4o-mini", help="OpenAI model")
+    parser.add_argument("--model", default=None, help="Model name (default: mistral:7b if OLLAMA_BASE_URL set, else gpt-4o-mini)")
     parser.add_argument("--output-dir", default="results", help="Output directory")
     parser.add_argument("--skip-analysis", action="store_true", help="Skip analysis step")
     args = parser.parse_args()

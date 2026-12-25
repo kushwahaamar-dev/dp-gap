@@ -319,3 +319,11 @@ def test_problem_bank_and_tiered_invariants() -> None:
     # ProblemBank round-trip
     small = ProblemBank(problems=bank.problems[:5])
     assert ProblemBank.model_validate_json(small.model_dump_json()) == small
+
+
+@given(left=_SAFE_WORD, right=_SAFE_WORD, op=st.sampled_from([">", "<", ">=", "<="]))
+def test_quick_match_ascii_relation_not_reversed(left: str, right: str, op: str) -> None:
+    if left == right:
+        return
+    assert _quick_match(f"{left} {op} {right}", f"{right} {op} {left}.") is None
+    assert _quick_match(f"{left} {op} {right}", f"{left} {op} {right}.") == 1.0

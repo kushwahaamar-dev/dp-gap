@@ -34,6 +34,7 @@ _ASCII_TABLE = {
     for c in range(128)
 }
 _LOGIC_SYM_RE = re.compile(r"[¬∧∨→↔∀∃⊥⊢≡]")
+_RELATION_SYM_RE = re.compile(r"[<>=]")
 _NEGATION_WORDS = frozenset({
     "not", "no", "never", "neither", "nor", "false", "cannot", "cant",
     "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "wont", "wouldnt",
@@ -67,6 +68,10 @@ def _quick_match(response: str, ground_truth: str) -> float | None:
         not response.isascii() and _LOGIC_SYM_RE.search(response)
     ):
         return 1.0 if response.strip() == ground_truth.strip() else None
+
+    if _RELATION_SYM_RE.search(response) or _RELATION_SYM_RE.search(ground_truth):
+        same = response.strip().rstrip(".").strip() == ground_truth.strip().rstrip(".").strip()
+        return 1.0 if same else None
 
     r, g = _normalise(response), _normalise(ground_truth)
     if not r or not g:
@@ -120,11 +125,7 @@ def score_declarative(
         rule_description=rule.description,
         response=raw_response,
     )
-    try:
-        return llm.call(EVAL_DEC_SYSTEM, prompt, EvaluatorVerdict)
-    except Exception as e:
-        logger.warning("Evaluator failed for %s: %s", rule_id, e)
-        return EvaluatorVerdict(score=0.0, feedback=f"Evaluator error: {e}")
+    return llm.call(EVAL_DEC_SYSTEM, prompt, EvaluatorVerdict)
 
 
 def score_procedural(
@@ -145,11 +146,7 @@ def score_procedural(
         ground_truth=ground_truth,
         conclusion=conclusion,
     )
-    try:
-        return llm.call(EVAL_PRO_SYSTEM, prompt, EvaluatorVerdict)
-    except Exception as e:
-        logger.warning("Evaluator failed: %s", e)
-        return EvaluatorVerdict(score=0.0, feedback=f"Evaluator error: {e}")
+    return llm.call(EVAL_PRO_SYSTEM, prompt, EvaluatorVerdict)
 
 
 def score_results_csv(
@@ -169,23 +166,30 @@ def score_results_csv(
 
     scores: list[float] = []
     feedbacks: list[str] = []
+    failed: list[int] = []
 
-    for _, row in tqdm(df.iterrows(), total=len(df), desc="Scoring"):
+    for idx, row in tqdm(df.iterrows(), total=len(df), desc="Scoring"):
         condition = row["condition"]
         raw = str(row.get("raw_response", ""))
-        if condition == Condition.DECLARATIVE.value:
-            verdict = score_declarative(row["rule_id"], raw, llm)
-        else:
-            prob = problems_by_id.get(row["problem_id"])
-            verdict = score_procedural(
-                prob.text if prob else "",
-                prob.ground_truth if prob else "",
-                raw,
-                llm,
-            )
+        try:
+            if condition == Condition.DECLARATIVE.value:
+                verdict = score_declarative(row["rule_id"], raw, llm)
+            else:
+                prob = problems_by_id.get(row["problem_id"])
+                verdict = score_procedural(
+                    prob.text if prob else "",
+                    prob.ground_truth if prob else "",
+                    raw,
+                    llm,
+                )
+        except Exception as e:
+            logger.warning("Judge failed for %s/%s, row left unscored: %s", row["problem_id"], condition, e)
+            failed.append(idx)
+            continue
         scores.append(verdict.score)
         feedbacks.append(verdict.feedback)
 
+    df = df.drop(index=failed)
     df["score"] = scores
     df["feedback"] = feedbacks
     df.to_csv(output_path, index=False)

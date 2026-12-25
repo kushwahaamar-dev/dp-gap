@@ -65,7 +65,7 @@ def plot_triple_scissors(tier_metrics: dict[str, pd.DataFrame], output_dir: Path
     import matplotlib.pyplot as plt
     _init_plot_theme()
 
-    fig, axes = plt.subplots(1, 3, figsize=(18, 6), sharey=True)
+    fig, axes = plt.subplots(1, len(tier_metrics), figsize=(6 * len(tier_metrics), 6), sharey=True)
     for ax, (tier_name, metrics) in zip(axes, tier_metrics.items()):
         m = metrics.sort_values("complexity")
         x = range(len(m))

@@ -9,6 +9,8 @@ Based on expected patterns from the literature:
 
 Usage:
     python -m src.synthetic_results
+
+Writes to results/synthetic/ so it never overwrites real experiment output.
 """
 
 from __future__ import annotations
@@ -87,7 +89,7 @@ def _sample_score(mean: float, rng: random.Random | None = None) -> float:
         return 0.0 if r < p0 else (0.5 if r < p0 + 0.3 else 1.0)
 
 
-def generate_synthetic_results(output_dir: Path = Path("results"), seed: int = 42) -> pd.DataFrame:
+def generate_synthetic_results(output_dir: Path = Path("results/synthetic"), seed: int = 42) -> pd.DataFrame:
     """Generate synthetic experiment results."""
     import pandas as pd
 

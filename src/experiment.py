@@ -54,11 +54,8 @@ def _run_condition(
     """Shared execution path for Declarative, Procedural, and Primed conditions."""
     rule = RULES_BY_ID[rule_id]
     start = time.time()
-    try:
-        resp = llm.call(system_prompt, user_prompt, response_model)
-        raw = json.dumps(resp.model_dump())
-    except Exception as e:
-        raw = str(e)
+    resp = llm.call(system_prompt, user_prompt, response_model)
+    raw = json.dumps(resp.model_dump())
     elapsed = time.time() - start
     verdict = score_fn(raw)
     return ExperimentResult(
@@ -146,12 +143,11 @@ def _load_completed(output_path: Path) -> set[str]:
     """Load already-completed (problem_id, condition) pairs from an existing CSV."""
     if not output_path.exists():
         return set()
-    try:
-        import pandas as pd
-        df = pd.read_csv(output_path, usecols=["problem_id", "condition"])
-        return {f"{pid}_{cond}" for pid, cond in zip(df["problem_id"], df["condition"])}
-    except Exception:
+    if output_path.stat().st_size == 0:
         return set()
+    import pandas as pd
+    df = pd.read_csv(output_path, usecols=["problem_id", "condition"])
+    return {f"{pid}_{cond}" for pid, cond in zip(df["problem_id"], df["condition"])}
 
 
 def _append_rows(output_path: Path, rows: list[dict[str, Any]]) -> None:
@@ -198,6 +194,7 @@ def run_experiment(
     pbar = tqdm(total=total * 3, desc="Running experiment")
 
     skip_count = 0
+    fail_count = 0
     buffer: list[dict[str, Any]] = []
     flush_every = 30
 
@@ -219,16 +216,9 @@ def run_experiment(
                 try:
                     buffer.append(runner().model_dump())
                 except Exception as e:
+                    # Not saved, so a rerun retries it instead of keeping a fake score-0 row.
                     logger.error("Failed %s %s: %s", prob.id, condition_name, e)
-                    rule = RULES_BY_ID[prob.rule_id]
-                    buffer.append(ExperimentResult(
-                        problem_id=prob.id,
-                        rule_id=prob.rule_id,
-                        rule_name=rule.name,
-                        complexity=rule.complexity,
-                        condition=Condition(condition_name),
-                        raw_response=f"ERROR: {e}",
-                    ).model_dump())
+                    fail_count += 1
 
                 pbar.update(1)
                 if len(buffer) >= flush_every:
@@ -242,7 +232,11 @@ def run_experiment(
     pbar.close()
     if skip_count:
         logger.info("Skipped %d already-completed data points", skip_count)
+    if fail_count:
+        logger.warning("%d data points failed and were not saved; rerun to retry them", fail_count)
 
+    if not output_path.exists():
+        raise RuntimeError(f"No results saved: all {fail_count} data points failed")
     df = pd.read_csv(output_path)
     logger.info("Saved %d results to %s", len(df), output_path)
     print(f"\n✓ Experiment complete: {len(df)} data points saved to {output_path}")

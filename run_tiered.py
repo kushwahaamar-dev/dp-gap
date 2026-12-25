@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--tiers", nargs="+", type=int, default=[1, 2, 3], help="Which tiers to run")
     parser.add_argument("--rules", nargs="+", default=None, help="Rule IDs to test")
     parser.add_argument("--max-problems", type=int, default=None, help="Max problems per rule")
-    parser.add_argument("--model", default="gpt-4o-mini", help="OpenAI model")
+    parser.add_argument("--model", default=None, help="Model name (default: mistral:7b if OLLAMA_BASE_URL set, else gpt-4o-mini)")
     parser.add_argument("--output-dir", default="results", help="Output directory")
     parser.add_argument("--skip-analysis", action="store_true")
     args = parser.parse_args()
