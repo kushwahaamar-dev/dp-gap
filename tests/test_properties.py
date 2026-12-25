@@ -1,11 +1,9 @@
 """Hypothesis property-based tests and regression tests for dp-gap.
 
-Git history note:
-  Repository history contains 1 commit (da582c3, initial commit; 0 bug-fix commits).
-  Properties below cover core logical inference soundness, D-P gap metric bounds
-  and partition conservation, parser/grader soundness (including regressions for
-  converse and negation-scope auto-scoring bugs discovered during formal
-  verification), and dataset invariants.
+Properties below cover D-P gap metric bounds and partition conservation,
+parser/grader soundness (including regressions for converse and negation-scope
+auto-scoring bugs discovered during formal verification), and dataset
+invariants.
 """
 
 from __future__ import annotations
@@ -41,61 +39,6 @@ from src.problems_tiered import build_tiered_problem_bank
 from src.rules import RULES, RULES_BY_ID
 
 
-# ── 1. Logical Inference Rule Soundness ──────────────────────────────────────
-
-def _imp(a: bool, b: bool) -> bool:
-    return (not a) or b
-
-
-@given(p=st.booleans(), q=st.booleans(), r=st.booleans(), s=st.booleans())
-def test_propositional_rules_soundness(p: bool, q: bool, r: bool, s: bool) -> None:
-    """Truth-table soundness for all propositional rules R01-R08, R10, R12-R15."""
-    # R01 Modus Ponens
-    if _imp(p, q) and p:
-        assert q
-    # R02 Modus Tollens
-    if _imp(p, q) and (not q):
-        assert not p
-    # R03 Hypothetical Syllogism
-    if _imp(p, q) and _imp(q, r):
-        assert _imp(p, r)
-    # R04 Disjunctive Syllogism
-    if (p or q) and (not p):
-        assert q
-    # R05 Contrapositive
-    assert _imp(p, q) == _imp(not q, not p)
-    # R06 De Morgan I
-    assert (not (p and q)) == ((not p) or (not q))
-    # R07 De Morgan II
-    assert (not (p or q)) == ((not p) and (not q))
-    # R08 Double Negation
-    assert (not (not p)) == p
-    # R10 Proof by Contradiction
-    if _imp(not p, False):
-        assert p
-    # R12 Biconditional Elimination
-    assert (p == q) == (_imp(p, q) and _imp(q, p))
-    # R13 Constructive Dilemma
-    if _imp(p, q) and _imp(r, s) and (p or r):
-        assert q or s
-    # R14 Absorption
-    if _imp(p, q):
-        assert _imp(p, p and q)
-    # R15 Material Implication
-    assert _imp(p, q) == ((not p) or q)
-
-
-@given(
-    a=st.floats(allow_nan=False, allow_infinity=False),
-    b=st.floats(allow_nan=False, allow_infinity=False),
-    c=st.floats(allow_nan=False, allow_infinity=False),
-)
-def test_r09_transitivity_soundness(a: float, b: float, c: float) -> None:
-    """R09 Transitivity holds for all finite reals."""
-    if a > b and b > c:
-        assert a > c
-
-
 def test_rules_catalogue_integrity() -> None:
     """All 15 rules R01..R15 exist, are unique, and map 1-to-1 in RULES_BY_ID."""
     assert len(RULES) == 15
@@ -106,8 +49,6 @@ def test_rules_catalogue_integrity() -> None:
         assert 1 <= r.complexity <= 5
         assert r.name and r.formal and r.description and r.example
 
-
-# ── 2. D-P Gap Metrics & Outcome Partition Conservation ──────────────────────
 
 _unit_score = st.floats(min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False)
 _discrete_score = st.sampled_from([0.0, 0.5, 1.0])
@@ -198,8 +139,6 @@ def test_outcome_partition_rejects_invalid_scores(bad_score: float) -> None:
     with pytest.raises(ValueError):
         summarize_outcome_partition([0.5, bad_score])
 
-
-# ── 3. Parser & Grader Edge Cases ────────────────────────────────────────────
 
 _SAFE_WORD = st.text(
     alphabet=string.ascii_lowercase,
@@ -316,8 +255,6 @@ def test_extract_json_never_crashes(raw: str) -> None:
     assert isinstance(_extract_json(raw), str)
 
 
-# ── 4. Model Validation & Serialization Round-Trips ──────────────────────────
-
 @given(score=_unit_score, feedback=st.text(max_size=40))
 def test_evaluator_verdict_roundtrip(score: float, feedback: str) -> None:
     v = EvaluatorVerdict(score=score, feedback=feedback)
@@ -357,8 +294,6 @@ def test_models_validation_boundaries() -> None:
     pro = ProceduralResponse(conclusion="wet")
     assert ProceduralResponse.model_validate_json(pro.model_dump_json()) == pro
 
-
-# ── 5. Dataset & Tiered Problem Bank Invariants ──────────────────────────────
 
 def test_problem_bank_and_tiered_invariants() -> None:
     bank = build_problem_bank()

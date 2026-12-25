@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -205,9 +204,7 @@ if __name__ == "__main__":
         help="Model for judge (default: mistral:7b if OLLAMA_BASE_URL set, else gpt-4o-mini)",
     )
     args = parser.parse_args()
-    model = (
-        args.model
-        if args.model is not None
-        else ("mistral:7b" if os.getenv("OLLAMA_BASE_URL", "").strip() else "gpt-4o-mini")
-    )
+    from .experiment import _default_model
+
+    model = args.model or _default_model()
     score_results_csv(Path(args.input), Path(args.output), model=model)

@@ -129,19 +129,6 @@ class LLMClient:
 
         return _with_retry(_once, (ValueError, json.JSONDecodeError, APITimeoutError, APIConnectionError, RateLimitError))
 
-    def call_raw(self, system_prompt: str, user_prompt: str) -> str:
-        """Call LLM and return raw text."""
-        from openai import APIConnectionError, APITimeoutError, RateLimitError
-
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
-        return _with_retry(
-            lambda: self._complete(messages, json_mode=False),
-            (APITimeoutError, APIConnectionError, RateLimitError),
-        )
-
     def _track(self, response: Any, elapsed: float) -> None:
         if getattr(response, "usage", None):
             self.total_tokens_used += response.usage.total_tokens or 0

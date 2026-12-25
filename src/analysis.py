@@ -26,9 +26,6 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping
 if TYPE_CHECKING:
     import pandas as pd
 
-logger = logging.getLogger(__name__)
-
-# Colour palette
 C_DEC = "#2563eb"   # blue  — declarative
 C_PRO = "#dc2626"   # red   — procedural
 C_PRI = "#16a34a"   # green — primed
@@ -157,8 +154,6 @@ def print_summary(metrics: pd.DataFrame) -> None:
     print("=" * 80)
 
 
-# ── Statistical tests ────────────────────────────────────────────────────────
-
 def _print_stats(results: dict[str, Any], title: str = "STATISTICAL TESTS") -> None:
     print("\n" + "=" * 60)
     print(f"  {title}")
@@ -210,8 +205,6 @@ def run_statistics(df: pd.DataFrame, metrics: pd.DataFrame) -> dict[str, Any]:
     _print_stats(results)
     return results
 
-
-# ── Figures ──────────────────────────────────────────────────────────────────
 
 def plot_scissors(metrics: pd.DataFrame, output_dir: Path) -> None:
     """The Scissors Graph — rules sorted by complexity vs DA, PA, PrA."""
@@ -332,8 +325,6 @@ def plot_all_figures(metrics: pd.DataFrame, output_dir: Path) -> None:
     plot_priming_bars(metrics, output_dir)
     plot_overall_summary(metrics, output_dir)
 
-
-# ── Main pipeline ────────────────────────────────────────────────────────────
 
 def run_analysis(input_path: Path, output_dir: Path | None = None) -> None:
     """Run the full analysis pipeline."""

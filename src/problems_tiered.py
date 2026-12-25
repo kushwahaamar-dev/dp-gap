@@ -17,14 +17,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import random
 from pathlib import Path
 
 from .models import Problem, ProblemBank
 from .problems import build_problem_bank
-
-# ── Abstract entities for compositional problems ────────────────────────────
 
 _NONSENSE = [
     ("glorp", "frabjous"), ("snark", "boojum"), ("quex", "mimsy"),
@@ -47,10 +44,8 @@ _DISTRACTORS = [
     "Statement S: Elephants are the largest land mammals. (Ignore.)",
 ]
 
-# ═══════════════════════════════════════════════════════════════════════════════
 #  TIER II: COMPOSITIONAL BINDING
 #  Same rules, but propositions are compound/abstract.
-# ═══════════════════════════════════════════════════════════════════════════════
 
 def _t2_r01() -> list[tuple[str, str]]:
     """Modus Ponens with compound propositions."""
@@ -527,9 +522,7 @@ _T2_GENERATORS = {
 }
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
 #  TIER III: ADVERSARIAL — distractors + belief bias + complex binding
-# ═══════════════════════════════════════════════════════════════════════════════
 
 def _wrap_adversarial(text: str, rng: random.Random) -> str:
     """Add 3-5 distractor statements and adversarial framing."""
@@ -587,17 +580,6 @@ def save_tiered_banks(base_dir: Path | None = None) -> dict[str, ProblemBank]:
         print(f"  Saved {len(bank.problems)} {tier_name} problems to {path}")
 
     return banks
-
-
-def load_tiered_bank(tier: str, base_dir: Path | None = None) -> ProblemBank:
-    """Load a specific tier's problem bank."""
-    base_dir = base_dir or Path(__file__).parent.parent / "data"
-    path = base_dir / f"problems_{tier}.json"
-    if not path.exists():
-        banks = save_tiered_banks(base_dir)
-        return banks[tier]
-    with open(path) as f:
-        return ProblemBank.model_validate(json.load(f))
 
 
 if __name__ == "__main__":
