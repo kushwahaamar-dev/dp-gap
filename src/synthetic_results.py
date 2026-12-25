@@ -63,10 +63,8 @@ def _sample_score(mean: float, rng: random.Random | None = None) -> float:
     """
     r = (rng or random).random()
     if mean >= 0.90:
-        # High accuracy: mostly 1.0, occasional 0.5
         return 1.0 if r < (2 * mean - 1) else 0.5
     elif mean >= 0.70:
-        # Medium-high: mix of 1.0 and 0.5
         p1 = 2 * mean - 1  # P(score=1.0)
         p0 = 0.05 + (1 - mean) * 0.3  # small P(score=0.0)
         if r < p1:
@@ -76,7 +74,6 @@ def _sample_score(mean: float, rng: random.Random | None = None) -> float:
         else:
             return 0.5
     elif mean >= 0.45:
-        # Medium: noticeable failures
         p1 = mean - 0.1
         p0 = 1.0 - mean - 0.15
         if r < p1:
@@ -86,7 +83,6 @@ def _sample_score(mean: float, rng: random.Random | None = None) -> float:
         else:
             return 0.5
     else:
-        # Low: mostly failures
         p0 = 1.0 - mean * 1.5
         return 0.0 if r < p0 else (0.5 if r < p0 + 0.3 else 1.0)
 
@@ -115,7 +111,6 @@ def generate_synthetic_results(output_dir: Path = Path("results"), seed: int = 4
             tokens = int(rng.gauss(450, 100))
             latency = max(0.5, rng.gauss(2.5, 0.8))
 
-            # Generate plausible raw_response
             if condition == "declarative":
                 raw = json.dumps({
                     "definition": f"{rule.formal}",

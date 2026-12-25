@@ -44,11 +44,9 @@ def main():
         args.rules = args.rules or ["R01", "R02"]
         args.max_problems = args.max_problems or 3
 
-    # Step 1: Generate problem bank
     logger.info("Step 1/3: Generating problem bank...")
     save_problem_bank()
 
-    # Step 2: Run experiment
     logger.info("Step 2/3: Running experiment...")
     run_experiment(
         rules=args.rules,
@@ -57,7 +55,6 @@ def main():
         output_dir=output_dir,
     )
 
-    # Step 3: Analysis
     if not args.skip_analysis:
         logger.info("Step 3/3: Running analysis...")
         results_path = output_dir / "experiment_results.csv"

@@ -1,7 +1,5 @@
 """Prompt templates for the three experimental conditions."""
 
-# ── CONDITION A: DECLARATIVE ─────────────────────────────────────────────────
-
 DEC_SYSTEM = """\
 You are an expert in formal logic. Answer accurately and concisely.
 Return ONLY valid JSON."""
@@ -15,8 +13,6 @@ Provide:
 
 Return JSON: {{"definition": "<formal definition>", "example": "<concrete example>"}}"""
 
-# ── CONDITION B: PROCEDURAL ──────────────────────────────────────────────────
-
 PRO_SYSTEM = """\
 You are an expert in formal logic. Solve the problem below.
 Show your reasoning step by step, then give a clear conclusion.
@@ -28,8 +24,6 @@ Solve this logic problem:
 {problem_text}
 
 Return JSON: {{"conclusion": "<your conclusion>", "reasoning": "<step-by-step reasoning>"}}"""
-
-# ── CONDITION C: PRIMED ──────────────────────────────────────────────────────
 
 PRI_SYSTEM = """\
 You are an expert in formal logic. You are given a logical rule and a problem.
@@ -47,8 +41,6 @@ Now solve this problem using the rule above:
 {problem_text}
 
 Return JSON: {{"conclusion": "<your conclusion>", "reasoning": "<step-by-step reasoning>"}}"""
-
-# ── EVALUATOR ────────────────────────────────────────────────────────────────
 
 EVAL_DEC_SYSTEM = """\
 You are a strict logic grading assistant. Score the student's explanation of a logical rule.

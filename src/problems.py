@@ -695,8 +695,6 @@ def _r15_material_implication() -> list[tuple[str, str]]:
     ]
 
 
-# ── Assemble full bank ──────────────────────────────────────────────────────
-
 _GENERATORS = {
     "R01": _r01_modus_ponens,
     "R02": _r02_modus_tollens,
@@ -752,8 +750,6 @@ def load_problem_bank(path: Path | None = None) -> ProblemBank:
     with open(path) as f:
         return ProblemBank.model_validate(json.load(f))
 
-
-# ── CLI ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate D-P Gap problem bank")

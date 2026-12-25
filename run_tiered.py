@@ -48,11 +48,9 @@ def main():
         args.rules = args.rules or ["R01", "R02"]
         args.max_problems = args.max_problems or 3
 
-    # Step 1: Generate all tiered problem banks
     logger.info("Step 1: Generating tiered problem banks...")
     save_tiered_banks()
 
-    # Step 2: Run each tier
     tier_names = {1: "tier1", 2: "tier2", 3: "tier3"}
 
     for tier_num in args.tiers:
@@ -72,7 +70,6 @@ def main():
             problem_bank_path=bank_path,
         )
 
-    # Step 3: Analysis
     if not args.skip_analysis:
         logger.info("Step 3: Running tiered analysis...")
         run_tiered_analysis(output_dir)
